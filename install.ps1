@@ -11,6 +11,7 @@ $appName    = 'Parlaklik'
 $installDir = Join-Path $env:LOCALAPPDATA "Programs\$appName"
 $exe        = Join-Path $installDir "$appName.exe"
 $runKey     = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Parlaklık.lnk'
 $startLnk   = Join-Path ([Environment]::GetFolderPath('Programs')) 'Parlaklık.lnk'
 
@@ -20,6 +21,7 @@ Start-Sleep -Milliseconds 500
 
 if ($Uninstall) {
     Remove-ItemProperty -Path $runKey -Name $appName -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path $approvedKey -Name $appName -ErrorAction SilentlyContinue
     Remove-Item $desktopLnk, $startLnk -ErrorAction SilentlyContinue
     Remove-Item (Join-Path (Split-Path $desktopLnk) "$appName.lnk"), (Join-Path (Split-Path $startLnk) "$appName.lnk") -ErrorAction SilentlyContinue
     Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -38,6 +40,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Derleme başarısız.' }
 
 # Otomatik başlatma
 Set-ItemProperty -Path $runKey -Name $appName -Value "`"$exe`" --autostart"
+# Görev Yöneticisi > Başlangıç uygulamaları: "Etkin" olarak işaretle
+# (bazı Windows 11 kurulumları işaretsiz kayıtları açılışta başlatmıyor)
+if (-not (Test-Path $approvedKey)) { New-Item -Path $approvedKey -Force | Out-Null }
+New-ItemProperty -Path $approvedKey -Name $appName -PropertyType Binary -Value ([byte[]](2,0,0,0,0,0,0,0,0,0,0,0)) -Force | Out-Null
 
 # Kısayollar
 $shell = New-Object -ComObject WScript.Shell
@@ -50,7 +56,8 @@ foreach ($lnk in $desktopLnk, $startLnk) {
     $s.IconLocation     = "$exe,0"
     $s.Description      = 'Ekran parlaklığını ayarla'
     $s.Save()
-    Move-Item -LiteralPath $tmp -Destination $lnk -Force
+    if (Test-Path -LiteralPath $lnk) { Remove-Item -LiteralPath $lnk -Force }
+    Move-Item -LiteralPath $tmp -Destination $lnk
 }
 
 # Başlat
